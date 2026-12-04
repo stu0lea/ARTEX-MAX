@@ -811,6 +811,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/notify/deliveries/{id}/retry", s.notifyRetryDelivery)
 	mux.HandleFunc("POST /api/settings/web-search/test", s.testWebSearch)
 	mux.HandleFunc("GET /api/report", s.getReport)
+	mux.HandleFunc("POST /api/report/docx", s.generateReportDocx)
+	mux.HandleFunc("GET /api/report/docx/status", s.reportDocxStatus)
+	mux.HandleFunc("GET /api/report/docx/download", s.reportDocxDownload)
 	mux.HandleFunc("GET /api/chat/mentions", s.searchChatMentions)
 	mux.HandleFunc("POST /api/chat", s.chat)
 	mux.HandleFunc("POST /api/chat/upload", s.chatUpload) // 方式1 文件上传:落到会话/任务工作目录 uploads/
@@ -3588,6 +3591,8 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.TavilyKey) != "" {
 		tavilyKey = req.TavilyKey
 	}
+	selectedBackend := backend
+	backend = s.m.resolveWebSearchBackend(backend)
 	cfg := actool.WebSearchConfig{Backend: backend, BraveAPIKey: braveKey, TavilyAPIKey: tavilyKey, Proxy: proxy}
 	// Hard cap so a slow/blocked proxy can't hang the request.
 	wall := 30 * time.Second
@@ -3595,11 +3600,14 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	// 模型推理，30s 的通用上限偏紧，单独放宽。这里不预判配置能不能用——测这一下
 	// 本来就是给用户自己确认的手段，真跑不通时下面的报错比预判更有信息量。
 	probeQuery := "test"
-	if strings.TrimSpace(backend) == deepSeekWebSearchBackend {
+	if backend == anthropicWebSearchBackend || backend == legacyDeepSeekWebSearchBackend || backend == openAIWebSearchBackend {
 		cfg.DeepSeekBaseURL, cfg.DeepSeekAPIKey, cfg.DeepSeekModel = s.m.deepSeekSearchCreds()
 		wall = 120 * time.Second
-		// 搜索词由 DeepSeek 端的模型自行决定，"test" 太空泛会让它跳过搜索直接作答。
+		// 搜索词由模型自行决定，"test" 太空泛会让它跳过搜索直接作答。
 		probeQuery = "DeepSeek company official website"
+		if selectedBackend == qwenWebSearchBackend {
+			probeQuery = "Qwen official website"
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), wall)
 	defer cancel()
