@@ -71,8 +71,8 @@ AI 自主渗透测试系统（Go 后端 + Next.js 前端）
 ### 方式一：一键安装脚本（推荐）
 
 ```bash
-git clone https://github.com/Hinln/ARTEX.git
-cd ARTEX
+git clone https://github.com/stu0lea/ARTEX-MAX.git
+cd ARTEX-MAX
 ./install.sh
 ```
 
@@ -86,8 +86,8 @@ cd ARTEX
 ### 方式二：Docker Compose（手动）
 
 ```bash
-git clone https://github.com/Hinln/ARTEX.git
-cd ARTEX
+git clone https://github.com/stu0lea/ARTEX-MAX.git
+cd ARTEX-MAX
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
 # ARTEX_TAG=latest 优先拉取镜像；设为 local 则只本地构建
 ./build.sh --target linux/amd64   # Apple Silicon / arm64 改为 linux/arm64，并设 ARTEX_ARCH=arm64
@@ -104,7 +104,7 @@ docker compose up -d --build  # 构建 artex 镜像 + 启动 postgres
 
 ### 方式三：下载预编译二进制（Releases）
 
-到 [Releases](https://github.com/Hinln/ARTEX/releases) 下载对应平台的 zip，解压后得到 `artex` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
+到 [Releases](https://github.com/stu0lea/ARTEX-MAX/releases) 下载对应平台的 zip，解压后得到 `artex` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
 
 ```bash
 cp config.example.json config.json   # 填好 database 连接
@@ -150,7 +150,7 @@ ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 
 ### 本仓库的私有 Release 更新源
 
-页面一键更新固定从 [Hinln/ARTEX Releases](https://github.com/Hinln/ARTEX/releases) 检查和下载版本。克隆或通过 Git 更新源码也使用 `Hinln/ARTEX`；原项目的 Go module 路径保持不变。
+页面一键更新固定从 [stu0lea/ARTEX-MAX Releases](https://github.com/stu0lea/ARTEX-MAX/releases) 检查和下载版本。克隆或通过 Git 更新源码也使用 `stu0lea/ARTEX-MAX`；原项目的 Go module 路径保持不变。
 
 这是私有仓库。请为运行 ARTEX 的后端进程设置 `ARTEX_UPDATE_GITHUB_TOKEN`，令牌只需本仓库的 **Contents: read** 权限。令牌由后端用于查询 Release 和下载附件，不发送给浏览器，也不要提交到 Git。
 
@@ -200,7 +200,7 @@ docker image prune -f          # 清理旧镜像（可选）
 
 ### 方式四：预编译二进制（Releases）
 
-到 [Releases](https://github.com/Hinln/ARTEX/releases) 下载新版本 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
+到 [Releases](https://github.com/stu0lea/ARTEX-MAX/releases) 下载新版本 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
 
 ```bash
 cp -r <解压目录>/skills ./ && cp <解压目录>/artex ./
