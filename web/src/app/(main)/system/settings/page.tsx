@@ -50,7 +50,11 @@ export default function SystemSettingsPage() {
     setTrafficCapture(!!s.traffic_capture);
     setAgentTrafficBinding(!!s.agent_traffic_binding);
     setWebSearch(!!s.web_search_enabled);
-    setBackend(s.web_search_backend || "ddgs");
+    const backend = s.web_search_backend || "ddgs";
+    // 兼容旧值：deepseek 对应 DeepSeek，openai-search 对应现在的千问选项。
+    setBackend(
+      backend === "deepseek" ? "anthropic-search" : backend === "openai-search" ? "qwen" : backend,
+    );
     setBraveKeySet(!!s.brave_key_set);
     setTavilyKeySet(!!s.tavily_key_set);
     setProxyInput(s.web_search_proxy ?? "");
@@ -444,7 +448,8 @@ export default function SystemSettingsPage() {
               记录代理，独立于流量捕获。
               <br />
               来源可选 <b>DuckDuckGo（ddgs）</b>（无需 Key）、<b>Brave（免费版）</b>（需填写 Brave API Key）、{" "}
-              <b>Tavily</b>（需填写 Tavily API Key）或 <b>DeepSeek</b>（复用当前 LLM 配置）。总开关关闭时，各
+              <b>Tavily</b>（需填写 Tavily API Key）、<b>DeepSeek</b> 或 <b>千问 Qwen</b>
+              （后两者复用当前 LLM 配置：DeepSeek 用 anthropic，千问用 openai-responses）。总开关关闭时，各
               Agent 的网络搜索开关不可用。
             </CardDescription>
           </CardHeader>
@@ -482,24 +487,45 @@ export default function SystemSettingsPage() {
                     <SelectItem value="ddgs">DuckDuckGo（ddgs · 免费无 Key）</SelectItem>
                     <SelectItem value="brave-free">Brave（免费版 · 需 Key）</SelectItem>
                     <SelectItem value="tavily">Tavily（需 Key）</SelectItem>
-                    <SelectItem value="deepseek">DeepSeek（官方）</SelectItem>
+                    <SelectItem value="anthropic-search">DeepSeek（联网）</SelectItem>
+                    <SelectItem value="qwen">千问 Qwen（联网）</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             )}
 
-            {webSearch && backend === "deepseek" && (
+            {webSearch && backend === "anthropic-search" && (
               <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
-                <p className="text-sm font-medium">DeepSeek 官方联网搜索</p>
+                <p className="text-sm font-medium">DeepSeek 联网搜索</p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  该来源直接复用<b>当前激活的 LLM 配置</b>。因此它
-                  <b>仅支持 DeepSeek 官方模型</b>，且该配置<b>必须使用 anthropic 协议</b>
-                  ——DeepSeek 的 OpenAI 协议端点不支持服务端搜索。切换 LLM 配置后此来源可能失效。
+                  该来源直接复用<b>当前激活的 LLM 配置</b>，请先将 LLM 配置的格式选为{" "}
+                  <b>anthropic</b>，Base URL 指向 DeepSeek 的 Anthropic 端点。网关需实现{" "}
+                  <b>web_search_20250305</b> 服务端工具；切换 LLM 配置后此来源可能失效。
                 </p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  与其它来源不同，搜索由 <b>DeepSeek 服务端执行</b>：每次搜索会额外消耗一次模型调用（产生 Token
+                  与其它来源不同，搜索由 <b>模型服务端执行</b>：每次搜索会额外消耗一次模型调用（产生 Token
                   费用），搜索请求<b>不经过上面的出口代理</b>，也<b>不计入流量留痕</b>；返回结果<b>只有标题和链接</b>
                   （无摘要），需要正文时由 WebFetch 抓取。
+                </p>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  是否满足上述条件由你自行确认，系统不做拦截；可用下方「测试搜索」按钮实际跑一次来验证。
+                </p>
+              </div>
+            )}
+
+            {webSearch && backend === "qwen" && (
+              <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
+                <p className="text-sm font-medium">千问联网搜索</p>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  该来源直接复用<b>当前激活的 LLM 配置</b>，请将配置的格式选为{" "}
+                  <b>openai-responses</b>，Base URL 指向兼容端点根地址（示例：{" "}
+                  <code>https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1</code>
+                  ）。网关需支持 Responses 的托管 <code>web_search</code> 工具；切换 LLM
+                  配置后此来源可能失效。
+                </p>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  每次搜索会额外消耗一次模型调用（产生 Token 费用），搜索请求<b>不经过上面的出口代理</b>
+                  ，也<b>不计入流量留痕</b>；返回结果<b>只有标题和链接</b>（无摘要），需要正文时由 WebFetch 抓取。
                 </p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   是否满足上述条件由你自行确认，系统不做拦截；可用下方「测试搜索」按钮实际跑一次来验证。

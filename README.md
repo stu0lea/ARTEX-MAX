@@ -1,6 +1,8 @@
 <div align="center">
 
-# ARTEX
+# ARTEX MAX
+
+基于 ARTEX 的二次开发版（二开），镜像与产品名统一使用 `artex-max`。
 
 AI 自主渗透测试系统（Go 后端 + Next.js 前端）
 
@@ -76,7 +78,7 @@ cd ARTEX
 
 脚本会：检测 / 自动安装 Docker → 让你选 **① 全部 Docker** 或 **② 本地编译运行**：
 
-- **① 全部 Docker**：填一个 Postgres 密码（可回车随机）→ 自动写 `.env` → `docker compose up -d`。
+- **① 全部 Docker**：填一个 Postgres 密码（可回车随机）→ 自动写 `.env` → 按本机架构编译 Linux 二进制 → `ARTEX_TAG=latest` 优先拉取镜像，拉不到（或设 `ARTEX_TAG=local`）改为本地构建 → 启动。
 - **② 本地运行**：选数据库（连已有 / 用 Docker 起一个）→ 生成 `config.json` → `go` 编译内嵌单二进制 → 启动。
 
 装好后打开 **http://localhost:8787**（首次进入 `/setup` 设置管理员密码）。
@@ -87,7 +89,9 @@ cd ARTEX
 git clone https://github.com/Hinln/ARTEX.git
 cd ARTEX
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
-docker compose up -d          # 拉取 autumn27/artex 镜像 + postgres
+# ARTEX_TAG=latest 优先拉取镜像；设为 local 则只本地构建
+./build.sh --target linux/amd64   # Apple Silicon / arm64 改为 linux/arm64，并设 ARTEX_ARCH=arm64
+docker compose up -d --build  # 构建 artex 镜像 + 启动 postgres
 # → http://localhost:8787
 ```
 
@@ -181,7 +185,7 @@ cd ARTEX
 
 脚本先可选 `git pull` 拉取最新代码，再让你选 **① Docker 更新** 或 **② 本地编译更新**（与 `install.sh` 对应）：
 
-- **① Docker**：可指定目标镜像 tag（回车沿用 `.env` 的 `ARTEX_TAG`，缺省 `latest`）→ `docker compose pull` → `docker compose up -d`（换新镜像重启即自动迁移）。
+- **① Docker**：按本机架构重新编译二进制 → 优先拉取 `ARTEX_TAG` 对应镜像，失败则本地构建 → 重启（自动迁移 schema）。
 - **② 本地**：重建前端静态产物 → 重新编译 `./artex`（完成后重启进程生效）。
 
 ### 方式三：Docker Compose（手动）
@@ -189,9 +193,8 @@ cd ARTEX
 ```bash
 cd ARTEX
 git pull                       # 更新 compose / 脚本（可选）
-# 指定版本：在 .env 设 ARTEX_TAG=v0.2.0；不设则用 latest
-docker compose pull artex
-docker compose up -d artex     # 换新镜像重启 → 自动迁移 schema
+./build.sh --target linux/amd64   # arm64 改为 linux/arm64
+docker compose up -d --build artex # 重建镜像并重启 → 自动迁移 schema
 docker image prune -f          # 清理旧镜像（可选）
 ```
 

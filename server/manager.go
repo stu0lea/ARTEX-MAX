@@ -277,9 +277,20 @@ const (
 	settingNoaCompaction = "noa_compaction"
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
-	// deepSeekWebSearchBackend borrows the active LLM profile instead of its own
-	// key, so it only works on an anthropic-format profile pointed at DeepSeek.
-	deepSeekWebSearchBackend = "deepseek"
+	// anthropicWebSearchBackend borrows the active LLM profile instead of its own
+	// key and drives the Anthropic-format web_search server tool (DeepSeek uses
+	// this path).
+	anthropicWebSearchBackend = "anthropic-search"
+	// legacyDeepSeekWebSearchBackend is the old name of anthropic-search, kept
+	// so existing saved settings keep working.
+	legacyDeepSeekWebSearchBackend = "deepseek"
+	// openAIWebSearchBackend also borrows the active LLM profile, but drives the
+	// hosted web_search tool on an OpenAI-compatible /responses endpoint (e.g.
+	// Bailian Qwen, OpenAI). It has no key of its own.
+	openAIWebSearchBackend = "openai-search"
+	// qwenWebSearchBackend is the vendor-facing Qwen choice; its hosted search
+	// always uses the OpenAI-compatible /responses endpoint.
+	qwenWebSearchBackend = "qwen"
 	// defaultWorkers is the concurrent work-agent count when the setting is unset.
 	defaultWorkers = 3
 	// defaultConcurrencyLimit is the simultaneous-running-task cap when the feature
@@ -559,18 +570,27 @@ func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	if on && backend == "tavily" && strings.TrimSpace(tavilyKey) == "" {
 		on = false
 	}
+	backend = m.resolveWebSearchBackend(backend)
 	o := agent.WebSearchOpts{Enabled: on, Backend: backend, BraveKey: braveKey, TavilyKey: tavilyKey, Proxy: proxy}
-	if backend == deepSeekWebSearchBackend {
+	if backend == anthropicWebSearchBackend || backend == legacyDeepSeekWebSearchBackend || backend == openAIWebSearchBackend {
 		o.DeepSeekBaseURL, o.DeepSeekAPIKey, o.DeepSeekModel = m.deepSeekSearchCreds()
 	}
 	return o
 }
 
-// deepSeekSearchCreds resolves the credentials the "deepseek" search backend
-// borrows from the active LLM profile (it has no key of its own). Whether that
-// profile can actually drive server-side search — DeepSeek exposes it only on
-// the Anthropic-format endpoint — is deliberately NOT validated here: the UI
-// states the requirement and the user decides. A profile that can't serve it
+// resolveWebSearchBackend maps the vendor-facing "qwen" choice to the OpenAI
+// Responses search protocol. Other backends pass through unchanged.
+func (m *Manager) resolveWebSearchBackend(backend string) string {
+	if backend != qwenWebSearchBackend {
+		return backend
+	}
+	return openAIWebSearchBackend
+}
+
+// deepSeekSearchCreds resolves the credentials a hosted-search backend borrows
+// from the active LLM profile (it has no key of its own). Whether that profile
+// can actually drive server-side search is deliberately NOT validated here: the
+// UI states the requirement and the user decides. A profile that can't serve it
 // simply fails at search time (or at the settings page's 测试 button), which is
 // the same feedback every other backend gives for a bad key.
 func (m *Manager) deepSeekSearchCreds() (baseURL, apiKey, model string) {

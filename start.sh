@@ -20,7 +20,11 @@ set -u
 
 cd "$(dirname "$0")" || exit 1
 
+# Docker 下二进制从宿主机挂载到 ./bin，优先使用它；直接运行解压包时用 ./artex。
 BIN=./artex
+if [ -x ./bin/artex ]; then
+	BIN=./bin/artex
+fi
 [ -x "$BIN" ] || { echo "[artex] 找不到可执行文件 $BIN" >&2; exit 1; }
 
 RESTART_CODE=75

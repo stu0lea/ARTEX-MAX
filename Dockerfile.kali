@@ -1,16 +1,13 @@
 # syntax=docker/dockerfile:1
 #
-# 运行镜像（不在镜像里编译）：Kali 全量无头工具集（kali-linux-headless），
-# 放入**预编译好的 Linux 单二进制**。
-# 二进制由 CI 的 binaries job 交叉编译（纯 Go、无 QEMU），按目标架构放在
-# 构建上下文的 dist/<TARGETARCH>/artex。这样多架构构建时 arm64 只需模拟 apt 层，
-# 不再模拟 Next/Go 编译，速度快得多。
+# 运行镜像（不在镜像里编译）：Kali 全量无头工具集（kali-linux-headless）。
+# Go 二进制不烤进镜像，由 docker-compose 把 dist/artex-linux-<arch> 挂到 /app/bin；
+# 更新时只需重新编译二进制并重启容器，无需重建这个十几 GB 的镜像。
 #
-# 本地手动构建镜像时，先自行准备二进制：
-#   cd web && npm run build:static && cd ..
-#   cp -r web/out server/webui/dist
-#   CGO_ENABLED=0 GOARCH=amd64 go build -tags embedui -o dist/amd64/artex ./cmd/artex
-#   docker build -f Dockerfile.kali -t artex:local .
+# 本地准备二进制：
+#   ./build.sh --target linux/amd64     # 产物 dist/artex-linux-amd64/artex
+#   ./build.sh --target linux/arm64     # Apple Silicon / arm64 服务器
+#   docker build -f Dockerfile.kali -t artex-max:0.3.17 .
 FROM kalilinux/kali-rolling
 ARG TARGETARCH
 ARG NODE_VERSION=20.20.2
@@ -50,10 +47,12 @@ RUN case "${TARGETARCH}" in \
 # @playwright/cli：提供 playwright-cli，装完顺带 --help 验证可执行。
 # 再装 playwright（提供浏览器管理），装完用 --with-deps 预置 chromium 及其系统依赖，
 # 这样容器内 MCP/CLI 首次启动即可用，不再联网下载浏览器。
+# 浏览器二进制走 npmmirror，避免 cdn.playwright.dev 在国内断流。
+ARG PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright
 RUN npm install -g --registry=https://registry.npmmirror.com \
       @playwright/mcp@latest @playwright/cli@latest playwright@latest \
     && playwright-cli --help \
-    && playwright install --with-deps chromium \
+    && PLAYWRIGHT_DOWNLOAD_HOST=${PLAYWRIGHT_DOWNLOAD_HOST} playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 # Word 报告中文显示所需字体。单独成层，避免改动上面的 apt 指令导致
 # kali-linux-headless 整层重装。
@@ -61,13 +60,12 @@ RUN apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-# 预编译好的对应架构二进制（dist/amd64/artex 或 dist/arm64/artex）
-COPY dist/${TARGETARCH}/artex /app/artex
+# 二进制由 compose 挂载到 /app/bin（见 docker-compose.yml）。
 # 守护启动脚本：进程退出后按退出码决定是否重新拉起，页面一键更新靠它完成换装。
 # 它同时负责把 SIGTERM 转发给 artex —— docker stop 只把信号发给 PID 1，
 # 不转发的话 artex 收不到、做不了优雅关闭，10 秒后被 SIGKILL 硬杀。
 COPY start.sh /app/start.sh
-RUN chmod +x /app/artex /app/start.sh
+RUN chmod +x /app/start.sh
 COPY skills/ /app/skills/
 # data/（SQLite + jwt.key）持久化点
 VOLUME ["/app/data"]

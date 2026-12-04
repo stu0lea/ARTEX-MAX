@@ -261,8 +261,26 @@ ON CONFLICT (agent_id, var_name) DO UPDATE
 INSERT INTO mcp_servers(name, transport, command, args, env, enabled)
 VALUES ('browser', 'stdio', 'npx', $1, '{}', false)
 ON CONFLICT (name) DO NOTHING`,
-		`["@playwright/mcp","--headless"]`); err != nil {
+		`["@playwright/mcp","--headless","--browser","chromium"]`); err != nil {
 		return fmt.Errorf("seed browser mcp: %w", err)
+	}
+	// Older databases seeded the browser MCP without --browser. In that case
+	// @playwright/mcp defaults to the system Chrome channel, while the image only
+	// ships Playwright's Chromium. Add --browser once to rows that still start with
+	// the old defaults, preserving any runtime proxy args; custom setups are left
+	// alone.
+	if v, _, _ := d.GetSetting("browser_mcp_chromium_v1"); v != "done" {
+		if _, err := d.Exec(`
+UPDATE mcp_servers SET args = args || '["--browser","chromium"]'::jsonb
+WHERE name = 'browser'
+  AND args->>0 = '@playwright/mcp'
+  AND args->>1 = '--headless'
+  AND NOT (args ? '--browser')`); err != nil {
+			return fmt.Errorf("migrate browser mcp chromium: %w", err)
+		}
+		if err := d.SetSetting("browser_mcp_chromium_v1", "done"); err != nil {
+			return fmt.Errorf("mark browser mcp chromium migration: %w", err)
+		}
 	}
 	// NOTE: the placeholder ScopeSentry data-source MCP (empty URL + empty X-API-Key,
 	// disabled) is seeded directly in schema.sql §F so a raw `psql < schema.sql` init

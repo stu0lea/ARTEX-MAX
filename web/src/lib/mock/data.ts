@@ -3191,7 +3191,7 @@ export const mcpServers: MCPServer[] = [
     name: "playwright",
     transport: "stdio",
     command: "npx",
-    args: ["-y", "@playwright/mcp"],
+    args: ["-y", "@playwright/mcp", "--browser", "chromium"],
     env: {},
     enabled: true,
     tools: ["browser_navigate", "browser_click", "browser_snapshot"],
