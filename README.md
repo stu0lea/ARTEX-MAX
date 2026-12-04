@@ -89,11 +89,13 @@ cd ARTEX-MAX
 git clone https://github.com/stu0lea/ARTEX-MAX.git
 cd ARTEX-MAX
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
-# ARTEX_TAG=latest 优先拉取镜像；设为 local 则只本地构建
+# ARTEX_TAG=latest 优先拉取 stu0leasec/artex-max 镜像；设为 local 则只本地构建
 ./build.sh --target linux/amd64   # Apple Silicon / arm64 改为 linux/arm64，并设 ARTEX_ARCH=arm64
-docker compose up -d --build  # 构建 artex 镜像 + 启动 postgres
+docker compose up -d --build  # 构建 artex-max 镜像 + 启动 postgres
 # → http://localhost:8787
 ```
+
+镜像发布在 Docker Hub 的 [`stu0leasec/artex-max`](https://hub.docker.com/r/stu0leasec/artex-max)，tag 与版本号对应，`latest` 为最新版本。
 
 镜像已含常用工具（ripgrep/curl/vim/npm/nmap…）；`./skills` 与 `./data` 以绑定挂载持久化。
 
@@ -132,7 +134,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ```bash
 ./build.sh --release
-# 产物：dist/artex-0.3.3-*.zip
+# 产物：dist/artex-<版本>-*.zip
 ```
 
 UPX 自解压二进制可能与部分 Linux 内核、虚拟化环境或安全策略不兼容，因此默认不启用。可用 `ARTEX_TARGETS` 自定义目标；确认目标运行环境兼容时，可显式传入 `--upx` 进一步缩小二进制：
@@ -148,11 +150,11 @@ ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 
 > 升级只换程序、不动数据：Postgres 数据卷 `pgdata`、`./data`（jwt.key / SQLite 等）、`./skills` 都会保留。**数据库迁移无需手动执行**——`artex` 每次启动会幂等重跑 `schema.sql`（含 `ADD COLUMN` / `CREATE INDEX IF NOT EXISTS`），即“重启即迁移”。升级前仍建议先备份 `./data` 与数据库。
 
-### 本仓库的私有 Release 更新源
+### 本仓库的 Release 更新源
 
 页面一键更新固定从 [stu0lea/ARTEX-MAX Releases](https://github.com/stu0lea/ARTEX-MAX/releases) 检查和下载版本。克隆或通过 Git 更新源码也使用 `stu0lea/ARTEX-MAX`；原项目的 Go module 路径保持不变。
 
-这是私有仓库。请为运行 ARTEX 的后端进程设置 `ARTEX_UPDATE_GITHUB_TOKEN`，令牌只需本仓库的 **Contents: read** 权限。令牌由后端用于查询 Release 和下载附件，不发送给浏览器，也不要提交到 Git。
+仓库是公开仓库，页面一键更新无需令牌。只有遇到 GitHub API 速率限制，或以后改为私有部署时，才需要给后端进程设置 `ARTEX_UPDATE_GITHUB_TOKEN`（本仓库 **Contents: read** 权限即可）。令牌只由后端读取，用于查询 Release 和下载附件，不发送给浏览器，也不要提交到 Git。
 
 ```bash
 # 先在当前 shell 或服务环境中安全设置 ARTEX_UPDATE_GITHUB_TOKEN
@@ -179,7 +181,7 @@ ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 ### 方式二：一键更新脚本
 
 ```bash
-cd ARTEX
+cd ARTEX-MAX
 ./update.sh
 ```
 
@@ -191,7 +193,7 @@ cd ARTEX
 ### 方式三：Docker Compose（手动）
 
 ```bash
-cd ARTEX
+cd ARTEX-MAX
 git pull                       # 更新 compose / 脚本（可选）
 ./build.sh --target linux/amd64   # arm64 改为 linux/arm64
 docker compose up -d --build artex # 重建镜像并重启 → 自动迁移 schema

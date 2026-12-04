@@ -16,7 +16,7 @@ services:
 
   artex:
     # ARTEX_TAG=local 时本地构建；其他 tag 优先拉取（如 latest），拉不到再本地构建。
-    image: artex-max:${ARTEX_TAG:-latest}
+    image: stu0leasec/artex-max:${ARTEX_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile.kali

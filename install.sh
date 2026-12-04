@@ -91,13 +91,13 @@ install_docker(){
     info "ARTEX_TAG=${tag:-local}：本地构建镜像并启动（首次构建 Kali 工具层耗时较长）…"
     docker compose up -d --build
   elif docker compose pull artex; then
-    ok "已拉取 artex-max:${tag}"
+    ok "已拉取 stu0leasec/artex-max:${tag}"
     docker compose up -d
-  elif docker image inspect "artex-max:${tag}" >/dev/null 2>&1; then
-    warn "拉取 artex-max:${tag} 失败，沿用本地已有镜像（如需重建镜像请手动 docker compose build artex）"
+  elif docker image inspect "stu0leasec/artex-max:${tag}" >/dev/null 2>&1; then
+    warn "拉取 stu0leasec/artex-max:${tag} 失败，沿用本地已有镜像（如需重建镜像请手动 docker compose build artex）"
     docker compose up -d
   else
-    warn "拉取 artex-max:${tag} 失败且本地无此镜像，改用本地构建"
+    warn "拉取 stu0leasec/artex-max:${tag} 失败且本地无此镜像，改用本地构建"
     docker compose up -d --build
   fi
   ok "启动完成 → http://localhost:8787"
