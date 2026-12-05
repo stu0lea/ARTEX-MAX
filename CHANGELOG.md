@@ -6,6 +6,12 @@
 
 ## [0.3.18] - 2026-12-05
 
+Docker 镜像：`stu0leasec/artex-max:0.3.18`（含 `latest`），支持 `linux/amd64` 与 `linux/arm64`。
+
+```bash
+docker pull stu0leasec/artex-max:0.3.18
+```
+
 ### 带外回调（OOB）
 
 #### 新增的功能
