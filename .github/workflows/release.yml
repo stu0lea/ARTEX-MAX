@@ -81,6 +81,7 @@ jobs:
     needs: binaries
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4 # 读取 CHANGELOG.md 作为 Release 正文
       - uses: actions/download-artifact@v4
         with:
           pattern: pkg-*
