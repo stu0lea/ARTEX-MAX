@@ -99,8 +99,10 @@ jobs:
             flag {print}
           ' CHANGELOG.md > release-notes.md
           if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" > release-notes.md
+            echo "本版本暂无详细更新说明。" > release-notes.md
           fi
+          echo "" >> release-notes.md
+          echo "**完整变更记录**: https://github.com/${GITHUB_REPOSITORY}/commits/${GITHUB_REF_NAME}" >> release-notes.md
       - uses: softprops/action-gh-release@v2
         with:
           files: |

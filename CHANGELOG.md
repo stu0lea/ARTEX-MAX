@@ -6,12 +6,6 @@
 
 ## [0.3.18] - 2026-12-05
 
-Docker 镜像：`stu0leasec/artex-max:0.3.18`（含 `latest`），支持 `linux/amd64` 与 `linux/arm64`。
-
-```bash
-docker pull stu0leasec/artex-max:0.3.18
-```
-
 ### 带外回调（OOB）
 
 #### 新增的功能
@@ -34,6 +28,13 @@ docker pull stu0leasec/artex-max:0.3.18
 - **修复默认 HTTP 回调端口在国内易被拦截**：默认端口由 8080 改为 8090（映射容器 80），HTTPS 默认 65443，避免未备案 80/8080 被运营商劫持或拦截。
 - **修复回调记录域名显示不完整**：反连记录与日志改为显示完整域名，便于直接对照 Interactsh 的 correlation ID 与 nonce。
 - **修复服务端重建后回调数据丢失**：Interactsh 数据目录通过卷持久化，容器重建不会清空历史回调。
+
+## Docker Hub 镜像
+
+- `docker.io/stu0leasec/artex-max:0.3.18`
+- `docker.io/stu0leasec/artex-max:latest`
+
+Docker Hub: https://hub.docker.com/r/stu0leasec/artex-max
 
 ## [0.3.15] - 2026-10-07
 
