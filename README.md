@@ -1,13 +1,23 @@
 <div align="center">
 
+<img src="web/public/logo.png" alt="ARTEX MAX" width="96" />
+
 # ARTEX MAX
 
-基于 ARTEX 的二次开发版（二开），镜像与产品名统一使用 `artex-max`。
+**AI 自主渗透测试平台**
 
-AI 自主渗透测试系统（Go 后端 + Next.js 前端）
+侦察 → 验证 → 报告，多 Worker 自主协作 · 全流程可视化 · 人在环路 · 可交付
 
+基于 ARTEX 的二次开发版（二开），镜像与产品名统一使用 `artex-max`
 
-🌐 **在线 Demo**： [https://artex-demo.vercel.app/](https://artex-demo.vercel.app/)
+[在线 Demo](https://artex-demo.vercel.app/) · [安装](#安装) · [更新升级](#更新升级) · [更新日志](CHANGELOG.md)
+
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/stu0lea/ARTEX-MAX?color=success)](https://github.com/stu0lea/ARTEX-MAX/releases/latest)
+[![Docker](https://img.shields.io/badge/Docker-stu0leasec%2Fartex--max-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/stu0leasec/artex-max)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](go.mod)
+
+<img src="screenshots/dashboard.png" alt="ARTEX MAX" width="860" />
 
 </div>
 
