@@ -24,6 +24,7 @@ import (
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/oob"
 	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
@@ -810,6 +811,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/notify/deliveries", s.notifyListDeliveries)
 	mux.HandleFunc("POST /api/notify/deliveries/{id}/retry", s.notifyRetryDelivery)
 	mux.HandleFunc("POST /api/settings/web-search/test", s.testWebSearch)
+	mux.HandleFunc("GET /api/oob/interactions", s.listOOBInteractions)
+	mux.HandleFunc("POST /api/settings/interactsh/test", s.testInteractsh)
+	mux.HandleFunc("GET /api/settings/interactsh/params", s.getInteractshDeployParams)
+	mux.HandleFunc("PUT /api/settings/interactsh/params", s.putInteractshDeployParams)
+	mux.HandleFunc("POST /api/settings/interactsh/ssh/test", s.testInteractshSSH)
+	mux.HandleFunc("POST /api/settings/interactsh/deploy", s.deployInteractsh)
 	mux.HandleFunc("GET /api/report", s.getReport)
 	mux.HandleFunc("POST /api/report/docx", s.generateReportDocx)
 	mux.HandleFunc("GET /api/report/docx/status", s.reportDocxStatus)
@@ -2879,15 +2886,17 @@ func (s *Server) conversationTokens(w http.ResponseWriter, r *http.Request) {
 // live join gap-free; on reconnect the client passes its last seq to catch any
 // dropped events. Optional ?intent=<id> scopes the stream to one worker session.
 // getLogs returns recent backend log lines (Seq > since), newest-last.
+// Optional ?tag= filters by the leading log tag (for example "oob").
 func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) {
 	since := int64(atoiDefault(r.URL.Query().Get("since"), 0))
 	limit := atoiDefault(r.URL.Query().Get("limit"), 500)
-	lines, cursor := logSink.recent(since, limit)
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	lines, cursor := logSink.recent(since, limit, tag)
 	writeJSON(w, 200, map[string]any{"items": lines, "cursor": cursor})
 }
 
 // getLogsHistory returns older log lines from the DB (before a given db_id).
-// GET /api/logs/history?before=<db_id>&limit=200
+// GET /api/logs/history?before=<db_id>&limit=200&tag=oob
 // Returns {items:[LogLine], has_more: bool}.
 func (s *Server) getLogsHistory(w http.ResponseWriter, r *http.Request) {
 	if s.m.pg == nil {
@@ -2899,15 +2908,16 @@ func (s *Server) getLogsHistory(w http.ResponseWriter, r *http.Request) {
 	if limit > 500 {
 		limit = 500
 	}
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	// If no before given, return the most recent DB rows (mirrors ring restore).
 	var (
 		rows []*db.DBLog
 		err  error
 	)
 	if before <= 0 {
-		rows, err = s.m.pg.RecentLogs(limit)
+		rows, err = s.m.pg.RecentLogsTagged(tag, limit)
 	} else {
-		rows, err = s.m.pg.ListLogsBefore(before, limit)
+		rows, err = s.m.pg.ListLogsBeforeTagged(before, tag, limit)
 	}
 	if err != nil {
 		writeErr(w, 500, "db: "+err.Error())
@@ -2927,7 +2937,7 @@ func (s *Server) getLogsHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 // streamLogs is the live SSE tail of the backend log: replays history after
-// ?since=<seq>, then pushes each new line.
+// ?since=<seq>&tag=, then pushes each new line.
 func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -2935,6 +2945,7 @@ func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	since := int64(atoiDefault(r.URL.Query().Get("since"), 0))
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -2947,7 +2958,7 @@ func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "data: %s\n\n", b)
 		flusher.Flush()
 	}
-	lines, cursor := logSink.recent(since, 1000)
+	lines, cursor := logSink.recent(since, 1000, tag)
 	for _, l := range lines {
 		send(l)
 	}
@@ -2971,6 +2982,9 @@ func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			since = l.Seq
+			if tag != "" && l.Tag != tag {
+				continue
+			}
 			send(l)
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")
@@ -3289,17 +3303,24 @@ func (s *Server) settingsPayload() map[string]any {
 	on, backend, braveKey, tavilyKey, proxy := s.m.WebSearch()
 	pyStored, _, _ := s.m.pg.GetSetting(settingPythonInterp)
 	concOn, concLimit := s.m.ConcurrencyLimit()
+	oobOn, oobServer, oobToken := s.m.Interactsh()
 	if concLimit == 0 {
 		concLimit = defaultConcurrencyLimit // 关闭时也回显一个合理默认值给 UI
 	}
 	return map[string]any{
-		"traffic_capture":          s.m.TrafficEnabled(),
-		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
-		"llm_record":               s.m.LLMRecordEnabled(),
-		"web_search_enabled":       on,
-		"web_search_backend":       backend,
-		"brave_key_set":            strings.TrimSpace(braveKey) != "",
-		"tavily_key_set":           strings.TrimSpace(tavilyKey) != "",
+		"traffic_capture":       s.m.TrafficEnabled(),
+		"agent_traffic_binding": s.m.pg.GetBool(settingAgentTrafficBinding, false),
+		"llm_record":            s.m.LLMRecordEnabled(),
+		"web_search_enabled":    on,
+		"web_search_backend":    backend,
+		"brave_key_set":         strings.TrimSpace(braveKey) != "",
+		"tavily_key_set":        strings.TrimSpace(tavilyKey) != "",
+		// 带外回调(OAST)。token 只回显是否已配置，不把明文发回浏览器。
+		"interactsh_enabled":       oobOn,
+		"interactsh_server":        oobServer,
+		"interactsh_http_port":     s.m.OOBHTTPPort(),
+		"interactsh_max_tokens":    s.m.OOBMaxTokensPerTask(),
+		"interactsh_token_set":     strings.TrimSpace(oobToken) != "",
 		"web_search_proxy":         proxy,                       // 独立出口代理(http/https/socks5)，空=直连
 		"global_proxy":             s.m.GlobalProxy(),           // 全局出口代理(http/https/socks5)，所有目标流量走它，空=直连
 		"python_interpreter":       strings.TrimSpace(pyStored), // 用户/自动设的值(空=用运行时检测)
@@ -3393,6 +3414,13 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyEnabled    *bool   `json:"notify_enabled"`
 		NotifyBaseURL    *string `json:"notify_public_base_url"`
 		NotifyDigestMins *int    `json:"notify_digest_interval_min"`
+		// 带外回调(OAST)。Token 省略=保持不变，""=清除。
+		InteractshEnabled *bool   `json:"interactsh_enabled"`
+		InteractshServer  *string `json:"interactsh_server"`
+		InteractshToken   *string `json:"interactsh_token"`
+		// 0 = 跟随服务端协议和端口；1-65535 = http 回调使用的端口。
+		InteractshHTTPPort  *int `json:"interactsh_http_port"`
+		InteractshMaxTokens *int `json:"interactsh_max_tokens"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -3448,11 +3476,46 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	changed := false
 	if req.Workers != nil {
 		if err := s.m.SetWorkers(*req.Workers); err != nil {
 			writeErr(w, 400, err.Error())
 			return
 		}
+	}
+	if req.InteractshEnabled != nil || req.InteractshServer != nil || req.InteractshToken != nil ||
+		req.InteractshHTTPPort != nil || req.InteractshMaxTokens != nil {
+		curOn, curServer, _ := s.m.Interactsh()
+		on, serverURL := curOn, curServer
+		if req.InteractshEnabled != nil {
+			on = *req.InteractshEnabled
+		}
+		if req.InteractshServer != nil {
+			normalized, err := oob.NormalizeServerURL(*req.InteractshServer)
+			if err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+			serverURL = normalized
+		}
+		if on && serverURL == "" {
+			writeErr(w, 400, "开启带外回调前请先填写 interactsh 服务器地址")
+			return
+		}
+		if req.InteractshHTTPPort != nil && (*req.InteractshHTTPPort < 0 || *req.InteractshHTTPPort > 65535) {
+			writeErr(w, 400, "HTTP 回调端口必须在 0-65535 之间（0 表示跟随服务端端口）")
+			return
+		}
+		if req.InteractshMaxTokens != nil &&
+			(*req.InteractshMaxTokens < 1 || *req.InteractshMaxTokens > oob.MaxTokensPerTaskLimit) {
+			writeErr(w, 400, fmt.Sprintf("每任务子域名上限必须在 1-%d 之间", oob.MaxTokensPerTaskLimit))
+			return
+		}
+		if err := s.m.SetInteractsh(on, serverURL, req.InteractshToken, req.InteractshHTTPPort, req.InteractshMaxTokens); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		changed = true // OOB 工具是否注入由该配置决定 → 重建 agent
 	}
 	if req.ConcurrencyEnabled != nil || req.ConcurrencyLimit != nil {
 		// 部分 PUT:未给的字段用当前值兜底,避免只改一个把另一个重置。
@@ -3487,7 +3550,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	changed := false
 	if req.LLMPoolEnabled != nil {
 		if err := s.m.SetLLMPoolEnabled(*req.LLMPoolEnabled); err != nil {
 			writeErr(w, 500, err.Error())

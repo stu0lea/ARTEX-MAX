@@ -26,11 +26,18 @@ func (d *DB) InsertLog(level, tag, text string) (int64, error) {
 
 // RecentLogs returns the most recent limit rows, oldest-first.
 func (d *DB) RecentLogs(limit int) ([]*DBLog, error) {
+	return d.RecentLogsTagged("", limit)
+}
+
+// RecentLogsTagged is RecentLogs with an optional tag filter. An empty tag
+// returns every tag.
+func (d *DB) RecentLogsTagged(tag string, limit int) ([]*DBLog, error) {
 	rows, err := d.QueryContext(context.Background(),
 		`SELECT id, created_at, level, tag, text
 		   FROM server_logs
+		  WHERE ($1 = '' OR tag = $1)
 		  ORDER BY id DESC
-		  LIMIT $1`, limit)
+		  LIMIT $2`, tag, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +59,17 @@ func (d *DB) RecentLogs(limit int) ([]*DBLog, error) {
 
 // ListLogsBefore returns up to limit rows with id < beforeID, oldest-first.
 func (d *DB) ListLogsBefore(beforeID int64, limit int) ([]*DBLog, error) {
+	return d.ListLogsBeforeTagged(beforeID, "", limit)
+}
+
+// ListLogsBeforeTagged is ListLogsBefore with an optional tag filter.
+func (d *DB) ListLogsBeforeTagged(beforeID int64, tag string, limit int) ([]*DBLog, error) {
 	rows, err := d.QueryContext(context.Background(),
 		`SELECT id, created_at, level, tag, text
 		   FROM server_logs
-		  WHERE id < $1
+		  WHERE id < $1 AND ($2 = '' OR tag = $2)
 		  ORDER BY id DESC
-		  LIMIT $2`, beforeID, limit)
+		  LIMIT $3`, beforeID, tag, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -75,4 +87,33 @@ func (d *DB) ListLogsBefore(beforeID int64, limit int) ([]*DBLog, error) {
 		out[i], out[j] = out[j], out[i]
 	}
 	return out, nil
+}
+
+// PruneLogs deletes rows older than before and then trims the table to the
+// newest maxRows rows. Either limit can be disabled by passing a zero value.
+func (d *DB) PruneLogs(before time.Time, maxRows int64) (int64, error) {
+	var total int64
+	if !before.IsZero() {
+		res, err := d.ExecContext(context.Background(),
+			`DELETE FROM server_logs WHERE created_at < $1`, before)
+		if err != nil {
+			return total, err
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	if maxRows > 0 {
+		// The subquery resolves the cutoff id and yields NULL when the table is
+		// already under the cap, so nothing is deleted in that case.
+		res, err := d.ExecContext(context.Background(),
+			`DELETE FROM server_logs
+			  WHERE id <= (SELECT id FROM server_logs ORDER BY id DESC OFFSET $1 LIMIT 1)`,
+			maxRows)
+		if err != nil {
+			return total, err
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
+	return total, nil
 }

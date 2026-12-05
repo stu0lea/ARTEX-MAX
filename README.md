@@ -275,6 +275,39 @@ server {
 
 
 
+### 自建 OAST（Interactsh）服务端
+
+仓库内置独立的服务端编排，和主 ARTEX 栈互不影响。在一台有公网 IP 的 Linux VPS 上执行：
+
+```bash
+cp .env.interactsh.example .env.interactsh
+# 编辑 .env.interactsh：INTERACTSH_DOMAIN / INTERACTSH_PUBLIC_IP / INTERACTSH_TOKEN
+docker compose -f docker-compose.interactsh.yml --env-file .env.interactsh up -d
+docker compose -f docker-compose.interactsh.yml --env-file .env.interactsh logs -f
+```
+
+部署前需要把回调域名委派给这台服务器：
+
+1. 添加 `ns1.oast.example.com` 的 A 记录，指向 VPS 公网 IP。
+2. 给 `oast.example.com` 添加 NS 记录，指向 `ns1.oast.example.com`。
+3. 云安全组和系统防火墙放行 TCP/UDP `53`、TCP `80`、`443`；需要邮件回调再放行 `25/587/465`。
+
+部署完成后，在 ARTEX「系统设置 → 带外回调（OAST）」填写：
+
+- 服务端地址：`https://oast.example.com`
+- Token：与 `.env.interactsh` 的 `INTERACTSH_TOKEN` 一致
+
+也可以在「系统设置 → OAST 服务端部署」里直接填写 SSH 地址、账号和密码/私钥，由 ARTEX 上传 Compose 并启动容器。SSH 凭据只用于单次请求，不写入数据库；首次连接需要核对主机指纹。建议使用专用部署账号，并优先使用私钥而不是密码。
+
+说明：
+
+- ACME 通过 DNS-01 自动签发证书，要求域名 NS 委派已生效且 53 端口可达；首次启动后证书签发可能需要几十秒。
+- 国内未备案域名通常无法用 80/443 提供 Web 服务，建议使用海外 VPS。若只做 HTTP 回调，可设 `INTERACTSH_SKIP_ACME=true`，此时 ARTEX 的服务器地址必须写成 `http://oast.example.com`。
+- 回调数据保存在 `INTERACTSH_DATA_DIR`（默认 `./data/interactsh`），容器重建不会丢失。
+- 若 53 端口被 systemd-resolved 占用，把 `INTERACTSH_BIND_IP` 设为 VPS 公网 IP，让 Docker 只绑定公网网卡。
+
+---
+
 ## 开发
 
 ### 手动漏洞复测

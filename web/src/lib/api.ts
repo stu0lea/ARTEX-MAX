@@ -47,6 +47,11 @@ import type {
   FindingTraffic,
   FindingTrafficDetail,
   IntentAsset,
+  InteractshConnectionTestResult,
+  InteractshDeployParams,
+  InteractshDeployPayload,
+  InteractshDeployResult,
+  InteractshSSHTestResult,
   InterceptApprovalFilter,
   InterceptApprovalRow,
   InterceptDetail,
@@ -820,13 +825,25 @@ export const api = {
     brave_search_api_key?: string;
     tavily_search_api_key?: string;
   }) => post<{ ok: boolean; error?: string; count?: number; backend?: string }>(`/settings/web-search/test`, patch),
+  testInteractsh: (patch: {
+    interactsh_server?: string;
+    interactsh_token?: string;
+    interactsh_http_port?: number;
+  }) => post<InteractshConnectionTestResult>(`/settings/interactsh/test`, patch),
+  testInteractshSSH: (payload: InteractshDeployPayload) =>
+    post<InteractshSSHTestResult>(`/settings/interactsh/ssh/test`, payload),
+  interactshDeployParams: () =>
+    get<{ params: InteractshDeployParams }>(`/settings/interactsh/params`).then((r) => r.params),
+  saveInteractshDeployParams: (params: InteractshDeployParams) =>
+    put<{ params: InteractshDeployParams }>(`/settings/interactsh/params`, params).then((r) => r.params),
+  deployInteractsh: (payload: InteractshDeployPayload) =>
+    post<InteractshDeployResult>(`/settings/interactsh/deploy`, payload),
 
   // ---- 漏洞 IM 推送 ----
   // 渠道是多实例资源（同一类型可配多个机器人、各有过滤规则），因此独立成组，
   // 不塞进扁平的 settings 键值里。
   notifyMeta: () => get<NotificationMeta>(`/notify/meta`),
-  notifyChannels: () =>
-    get<{ channels: NotificationChannel[] }>(`/notify/channels`).then((r) => arr(r.channels)),
+  notifyChannels: () => get<{ channels: NotificationChannel[] }>(`/notify/channels`).then((r) => arr(r.channels)),
   notifyCreateChannel: (payload: {
     name: string;
     kind: string;
@@ -873,8 +890,7 @@ export const api = {
     return r.text();
   },
   // Word 报告：异步生成 + 轮询状态 + 下载。
-  reportDocxStart: (task?: string) =>
-    post<{ id: string; state: string; error?: string }>(`/report/docx${tq(task)}`),
+  reportDocxStart: (task?: string) => post<{ id: string; state: string; error?: string }>(`/report/docx${tq(task)}`),
   reportDocxStatus: (task?: string) =>
     get<{ id?: string; state: string; error?: string }>(`/report/docx/status${tq(task)}`),
   downloadReportDocx: async (task?: string) => {
