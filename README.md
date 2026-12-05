@@ -10,7 +10,7 @@
 
 基于 ARTEX 的二次开发版（二开），镜像与产品名统一使用 `artex-max`
 
-[在线 Demo](https://artex-demo.vercel.app/) · [安装](#安装) · [更新升级](#更新升级) · [更新日志](CHANGELOG.md)
+[安装](#安装) · [更新升级](#更新升级) · [更新日志](CHANGELOG.md)
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/stu0lea/ARTEX-MAX?color=success)](https://github.com/stu0lea/ARTEX-MAX/releases/latest)
@@ -24,8 +24,6 @@
 ---
 
 ## 截图预览
-
-> 完整交互见[在线 Demo](https://artex-demo.vercel.app/)。
 
 | 仪表盘（总览 / Token 消耗 / 活动流） | 任务列表 |
 | :---: | :---: |
