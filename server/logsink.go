@@ -45,6 +45,14 @@ type logSinkT struct {
 
 var logSink = &logSinkT{cap: 3000, subs: map[chan LogLine]struct{}{}, out: os.Stderr}
 
+const (
+	// logRetentionAge and logMaxRows bound server_logs growth. Pruning runs in
+	// the background and keeps the newest rows only.
+	logRetentionAge = 30 * 24 * time.Hour
+	logMaxRows      = 200000
+	pruneInterval   = 6 * time.Hour
+)
+
 // StartLogCapture redirects the standard log package through the in-memory sink
 // (still writing to stderr). Call once at startup, as early as possible.
 func StartLogCapture() { log.SetOutput(logSink) }
@@ -114,6 +122,40 @@ func (s *logSinkT) SetDB(ctx context.Context, pg *db.DB) {
 				}
 			}
 		}()
+
+		// Periodic retention: drop rows older than the retention window and
+		// then trim anything past the row cap.
+		go func() {
+			prune := func() {
+				n, err := pg.PruneLogs(time.Now().Add(-logRetentionAge), logMaxRows)
+				if err != nil {
+					_, _ = os.Stderr.Write([]byte("[logsink] prune: " + err.Error() + "\n"))
+					return
+				}
+				if n > 0 {
+					log.Printf("[logs] 已清理 %d 条历史日志（保留 %d 天，最多 %d 条）",
+						n, int(logRetentionAge.Hours()/24), logMaxRows)
+				}
+			}
+			timer := time.NewTimer(time.Minute)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+			}
+			prune()
+			ticker := time.NewTicker(pruneInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					prune()
+				}
+			}
+		}()
 	})
 }
 
@@ -158,8 +200,9 @@ func (s *logSinkT) add(l LogLine) {
 	}
 }
 
-// recent returns ring lines with Seq > since (capped to limit), and the latest seq.
-func (s *logSinkT) recent(since int64, limit int) (lines []LogLine, cursor int64) {
+// recent returns ring lines with Seq > since (capped to limit), and the latest
+// seq. An empty tag matches every tag.
+func (s *logSinkT) recent(since int64, limit int, tag string) (lines []LogLine, cursor int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cursor = s.seq
@@ -167,7 +210,7 @@ func (s *logSinkT) recent(since int64, limit int) (lines []LogLine, cursor int64
 		limit = s.cap
 	}
 	for _, l := range s.ring {
-		if l.Seq > since {
+		if l.Seq > since && (tag == "" || l.Tag == tag) {
 			lines = append(lines, l)
 		}
 	}
